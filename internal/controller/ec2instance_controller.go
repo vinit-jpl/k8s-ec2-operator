@@ -18,7 +18,9 @@ package controller
 
 import (
 	"context"
+	"fmt"
 
+	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -47,9 +49,34 @@ type EC2InstanceReconciler struct {
 // For more details, check Reconcile and its Result here:
 // - https://pkg.go.dev/sigs.k8s.io/controller-runtime@v0.25.0/pkg/reconcile
 func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
-	_ = logf.FromContext(ctx)
+	l := logf.FromContext(ctx)
 
 	// TODO(user): your logic here
+	/*
+		Create a new instance of the EC2Instance struct to hold the data retrieved from the kubernetes API.
+		This struct will be populated with the current state of the EC2Instance resource specified by the request.
+	*/
+	l.Info("=== RECONCILE LOOP STARTED ===", "NAMESPACE", req.Namespace, "NAME", req.Name)
+	ec2Instance := &computev1.EC2Instance{}
+
+	// retrieve the EC2Instance resource from the Kubernetes API server using the provided request's namespaced name.
+	if err := r.Get(ctx, req.NamespacedName, ec2Instance); err != nil {
+		if errors.IsNotFound(err) {
+			l.Info("Instance Deleted. No need to reconcile")
+			return ctrl.Result{}, nil
+		}
+		// kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+
+	l.Info("Reconciling EC2Instance", "Name", ec2Instance.Name)
+	fmt.Println("I got a request for an ec2 instance in the namespace", req.NamespacedName)
+	fmt.Println("Instance type is", ec2Instance.Spec.InstanceType)
+	fmt.Println("Ami ID is ", ec2Instance.Spec.AMIID)
+	fmt.Println("Subnet is ", ec2Instance.Spec.Subnet)
+	fmt.Println("Tags are", ec2Instance.Spec.Tags)
+	fmt.Println("Storage is ", ec2Instance.Spec.Storage)
+	l.Info("Reconciled EC2Instance", "Name", ec2Instance.Name)
 
 	return ctrl.Result{}, nil
 }

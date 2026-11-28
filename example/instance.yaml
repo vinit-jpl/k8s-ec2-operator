@@ -1,0 +1,27 @@
+apiVersion: compute.cloud.com/v1
+kind: EC2Instance
+metadata:
+  name: my-ec2-instance
+  namespace: default
+
+spec:
+  amiID: ami-0abcdef1234567890
+  sshKey: my-ec2-key
+  instanceType: t2.micro
+  subnet: subnet-0123456789abcdef0
+
+  tags:
+    Environment: Development
+    Owner: Vinit
+
+  storage:
+    size: 20
+    type: gp3
+
+  additionalStorage:
+    - size: 50
+      type: gp3
+    - size: 100
+      type: gp2
+
+  instanceName: my-test-ec2
