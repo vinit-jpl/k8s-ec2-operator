@@ -69,6 +69,37 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
+	l.Info("Creating new instance")
+	/*
+		1. add finalizers when you create an object in kubernets.
+
+		2. A Kubernetes finalizer is a safeguard key in a resource's metadata
+		that prevents Kubernetes from deleting the object until specific cleanup tasks are finished.
+		It acts as a pre-delete hook so controllers can cleanly tear down dependent or
+		external infrastructure before the record disappears from the cluster.
+	*/
+	l.Info("=== ABOUT TO ADD FINALIZER ===")
+	ec2Instance.Finalizers = append(ec2Instance.Finalizers, "ec2instance.compute.cloude.com")
+	if err := r.Update(ctx, ec2Instance); err != nil { //r.Update() will trigger the reconcile function again
+		l.Error(err, "Failed to add finalizer")
+		// kubernetes will retry with backoff
+		return ctrl.Result{
+			Requeue: true,
+		}, err
+	}
+
+	l.Info("=== FINALIZER ADDED - THIS UPDATE WILL TRIGGER A NEW RECONCILE LOOP, BUT CURRENT RECONCILE CONTINUES")
+	// create a new instance
+
+	l.Info("=== CONTINUING WITH EC2 INSTANCE CREATION IN CURRENT RECONCILE ===")
+
+	createdInstanceInfo, err := createEc2instance(ec2Instance)
+	if err != nil {
+		l.Error(err, "Failed to create EC2 instance")
+		// kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+
 	l.Info("Reconciling EC2Instance", "Name", ec2Instance.Name)
 	fmt.Println("I got a request for an ec2 instance in the namespace", req.NamespacedName)
 	fmt.Println("Instance type is", ec2Instance.Spec.InstanceType)
