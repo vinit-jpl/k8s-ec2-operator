@@ -100,6 +100,18 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
+	l.Info("=== ABOUT TO UPDATE STATUS - This will trigger reconcile loop again ===",
+		"instanceID", createdInstanceInfo.InstanceID,
+		"state", createdInstanceInfo.State)
+
+	ec2Instance.Status.InstanceID = createdInstanceInfo.InstanceID
+	ec2Instance.Status.State = createdInstanceInfo.State
+	ec2Instance.Status.PublicIP = createdInstanceInfo.PublicIP
+	ec2Instance.Status.PrivateIP = createdInstanceInfo.PrivateIP
+	ec2Instance.Status.PublicDNS = createdInstanceInfo.PublicDNS
+	ec2Instance.Status.PrivateDNS = createdInstanceInfo.PrivateDNS
+
+	
 	l.Info("Reconciling EC2Instance", "Name", ec2Instance.Name)
 	fmt.Println("I got a request for an ec2 instance in the namespace", req.NamespacedName)
 	fmt.Println("Instance type is", ec2Instance.Spec.InstanceType)

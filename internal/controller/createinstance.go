@@ -113,8 +113,36 @@ func createEc2instance(ec2Instance *computev1.EC2Instance) (createdInstanceInfo 
 	// block until the instance is running
 	//blockUntilInstanceRunning(ctx, ec2Instance.Status.InstanceID, ec2Instance)
 
+	// get the instance details safely (public IP/DNS might be nil for private subnets)
+	instance := describeResult.Reservations[0].Instances[0]
+	createdInstanceInfo = &computev1.CreatedInstanceInfo{
+		InstanceID: *inst.InstanceId,
+		State:      string(instance.State.Name),
+		/*
+			we dereference the string pointer here because the aws sdk returns fields like publicIpAddress as *string
+			this is to distinguish between an empty string and a missing value(nil). To safely get the actual string
+			we use the deferSttring helper, which returns the string if the pointer is not nil, or "<nil>" otherwise.
+
+		*/
+		PublicIP:   derefString(instance.PublicIpAddress),
+		PrivateIP:  derefString(instance.PrivateIpAddress),
+		PublicDNS:  derefString(instance.PublicDnsName),
+		PrivateDNS: derefString(instance.PrivateDnsName),
+	}
+
+	l.Info("=== EC2 INSTANCE CREATION COMPLETED === ",
+		"instanceID", createdInstanceInfo.InstanceID,
+		"state", createdInstanceInfo.State,
+		"publicIP", createdInstanceInfo.PublicIP)
+
+	return createdInstanceInfo, nil
+
 }
 
-func derefString(str *string) any {
-	return &str
+func derefString(str *string) string {
+	if str != nil {
+		return *str
+	}
+
+	return "<nil>"
 }
