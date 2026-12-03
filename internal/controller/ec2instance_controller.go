@@ -69,6 +69,12 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
+	// check if we already have an instance id in status
+	if ec2Instance.Status.InstanceID != "" {
+		l.Info("Requested object already exists in Kubernetes. Not creating a new instance", "instanceID", ec2Instance.Status.InstanceID)
+		return ctrl.Result{}, nil
+	}
+
 	l.Info("Creating new instance")
 	/*
 		1. add finalizers when you create an object in kubernets.
@@ -111,7 +117,6 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	ec2Instance.Status.PublicDNS = createdInstanceInfo.PublicDNS
 	ec2Instance.Status.PrivateDNS = createdInstanceInfo.PrivateDNS
 
-	
 	l.Info("Reconciling EC2Instance", "Name", ec2Instance.Name)
 	fmt.Println("I got a request for an ec2 instance in the namespace", req.NamespacedName)
 	fmt.Println("Instance type is", ec2Instance.Spec.InstanceType)
