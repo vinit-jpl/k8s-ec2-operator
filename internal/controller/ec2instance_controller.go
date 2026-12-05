@@ -92,6 +92,35 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	// check if we already have an instance id in status
 	if ec2Instance.Status.InstanceID != "" {
 		l.Info("Requested object already exists in Kubernetes. Not creating a new instance", "instanceID", ec2Instance.Status.InstanceID)
+
+		// Instance already exists, verify it's still running
+		instanceExist, instanceState, err := checkEC2InstanceExists(ctx, ec2Instance.Status.InstanceID, ec2Instance)
+		if err != nil {
+			// insstance might be terminated, clear status and recreate
+			ec2Instance.Status.InstanceID = ""
+			ec2Instance.Status.State = ""
+			ec2Instance.Status.PublicIP = ""
+			ec2Instance.Status.PrivateIP = ""
+			ec2Instance.Status.PublicDNS = ""
+			ec2Instance.Status.PrivateDNS = ""
+			return ctrl.Result{Requeue: true}, r.Status().Update(ctx, ec2Instance)
+		}
+
+		if !instanceExist {
+			l.Info("Instance does not exist or is not running", "instanceID", ec2Instance.Status.InstanceID)
+			ec2Instance.Status.State = "Unknown"
+			ec2Instance.Status.PublicIP = ""
+			r.Status().Update(ctx, ec2Instance)
+			return ctrl.Result{}, nil
+		}
+		if instanceExist && ec2Instance.Status.State == "Unknown" {
+			l.Info("Found a running Instance", "instanceID", ec2Instance.Status.InstanceID)
+			ec2Instance.Status.State = string(instanceState.State.Name)
+			ec2Instance.Status.PublicIP = *instanceState.PublicIpAddress
+			r.Status().Update(ctx, ec2Instance)
+			return ctrl.Result{}, nil
+		}
+
 		return ctrl.Result{}, nil
 	}
 
