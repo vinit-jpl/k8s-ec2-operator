@@ -18,12 +18,13 @@ package controller
 
 import (
 	"context"
-	"fmt"
+	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/runtime"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	logf "sigs.k8s.io/controller-runtime/pkg/log"
 
 	computev1 "github.com/vinit-jpl/k8s-ec2-operator/api/v1"
@@ -67,6 +68,25 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		}
 		// kubernetes will retry with backoff
 		return ctrl.Result{}, err
+	}
+
+	// check if the deletion timestamp is not zero
+	if !ec2Instance.DeletionTimestamp.IsZero() {
+		l.Info("Has deletionTimestamp", "Instance is being deleted")
+		_, err := deleteEc2Instance(ctx, ec2Instance)
+		if err != nil {
+			l.Error(err, "Failed to delete the EC2 Instance")
+			// kubernetes will retry with backoff
+			return ctrl.Result{Requeue: true}, err
+
+		}
+		// Remove the finalizer
+		controllerutil.RemoveFinalizer(ec2Instance, "ec2instance.compute.cloud.com")
+		if err := r.Update(ctx, ec2Instance); err != nil {
+			l.Error(err, "Failed to remove the finalizer")
+			// kubernetes will retry with backoff
+			return ctrl.Result{Requeue: true}, err
+		}
 	}
 
 	// check if we already have an instance id in status
@@ -117,16 +137,23 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	ec2Instance.Status.PublicDNS = createdInstanceInfo.PublicDNS
 	ec2Instance.Status.PrivateDNS = createdInstanceInfo.PrivateDNS
 
-	l.Info("Reconciling EC2Instance", "Name", ec2Instance.Name)
-	fmt.Println("I got a request for an ec2 instance in the namespace", req.NamespacedName)
-	fmt.Println("Instance type is", ec2Instance.Spec.InstanceType)
-	fmt.Println("Ami ID is ", ec2Instance.Spec.AMIID)
-	fmt.Println("Subnet is ", ec2Instance.Spec.Subnet)
-	fmt.Println("Tags are", ec2Instance.Spec.Tags)
-	fmt.Println("Storage is ", ec2Instance.Spec.Storage)
-	l.Info("Reconciled EC2Instance", "Name", ec2Instance.Name)
+	// The Reconcile function must return a ctrl.Result and an error.
+	// Returning ctrl.Result{} with nil error means the reconciliation was successful
+	// and no requeue is requested. If an error is returned, the controller will
+	// automatically requeue the request for another attempt.
+	// Sends Requeue ( bool ) and RequeueAfter ( time.Duration ).
+	//return ctrl.Result{}, nil
 
-	return ctrl.Result{}, nil
+	err = r.Status().Update(ctx, ec2Instance)
+	if err != nil {
+		l.Error(err, "Failed to update status")
+		// Kubernetes will retry with backoff
+		return ctrl.Result{}, err
+	}
+
+	l.Info("=== STATUS UPDATED - Reconcile loop will be triggered again ===")
+	// Kubernetes will not retry - done, wait for next event
+	return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
