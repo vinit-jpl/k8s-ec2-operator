@@ -44,7 +44,8 @@ func createEc2instance(ec2Instance *computev1.EC2Instance) (createdInstanceInfo 
 
 	if len(result.Instances) == 0 {
 		l.Error(nil, "No instances returned in RunInstancesOutput")
-		return nil, fmt.Errorf("No instances returned in RunInstancesOutput")
+		// return nil, fmt.Errorf("No instances returned in RunInstancesOutput")
+		fmt.Println("No instances returned in RunInstancesOutput")
 		return nil, nil
 	}
 
@@ -91,7 +92,7 @@ func createEc2instance(ec2Instance *computev1.EC2Instance) (createdInstanceInfo 
 		return nil, fmt.Errorf("Failed to describe the EC2 isntance: %w", err)
 	}
 
-	fmt.Println("Describe result", "public ip", *&describeResult.Reservations[0].Instances[0].PublicDnsName, "state", describeResult.Reservations[0].Instances[0].State.Name)
+	fmt.Println("Describe result", "public ip", *describeResult.Reservations[0].Instances[0].PublicDnsName, "state", describeResult.Reservations[0].Instances[0].State.Name)
 
 	/*
 		you get "invalid memory address or nil pointer dereference" here if any of the following are true
