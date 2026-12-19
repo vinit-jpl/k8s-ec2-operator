@@ -14,7 +14,23 @@ spec:
     singular: ec2instance
   scope: Namespaced
   versions:
-  - name: v1
+  - additionalPrinterColumns:
+    - jsonPath: .spec.instanceType
+      name: InstanceType
+      type: string
+    - jsonPath: .status.state
+      name: State
+      type: string
+    - jsonPath: .status.instanceId
+      name: InstanceID
+      type: string
+    - jsonPath: .status.publicIP
+      name: PublicIP
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: Age
+      type: date
+    name: v1
     schema:
       openAPIV3Schema:
         description: EC2Instance is the Schema for the ec2instances API
@@ -106,10 +122,19 @@ spec:
           status:
             description: status defines the observed state of EC2Instance
             properties:
-              instanceID:
+              instanceId:
                 description: |-
                   INSERT ADDITIONAL STATUS FIELD - define observed state of cluster
                   Important: Run "make" to regenerate code after modifying this file
+                type: string
+              launchTime:
+                format: date-time
+                type: string
+              privateDNS:
+                type: string
+              privateIP:
+                type: string
+              publicDNS:
                 type: string
               publicIP:
                 type: string

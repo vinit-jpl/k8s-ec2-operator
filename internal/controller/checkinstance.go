@@ -15,7 +15,10 @@ func checkEC2InstanceExists(ctx context.Context, instanceID string, ec2Instance 
 
 	// create the client for ec2 instance
 	fmt.Println("Checking instance", instanceID)
-	ec2Client := awsClient(ec2Instance.Spec.Region)
+	ec2Client, err := awsClient(ec2Instance.Spec.Region)
+	if err != nil {
+		return false, nil, err
+	}
 
 	input := &ec2.DescribeInstancesInput{
 		InstanceIds: []string{instanceID},

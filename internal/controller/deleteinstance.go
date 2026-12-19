@@ -13,10 +13,18 @@ func deleteEc2Instance(ctx context.Context, ec2Instance *computev1.EC2Instance) 
 
 	l := log.FromContext(ctx)
 
+	if ec2Instance.Status.InstanceID == "" {
+		l.Info("No EC2 instance ID in status; skipping AWS terminate")
+		return true, nil
+	}
+	
 	l.Info("Deleting EC2 Instance", "Instance ID", ec2Instance.Status.InstanceID)
 
 	// create the client for ec2 instance
-	ec2Client := awsClient(ec2Instance.Spec.Region)
+	ec2Client, err := awsClient(ec2Instance.Spec.Region)
+	if err != nil {
+		return false, err
+	}
 
 	// terminate the instance
 	terminateResult, err := ec2Client.TerminateInstances(ctx, &ec2.TerminateInstancesInput{

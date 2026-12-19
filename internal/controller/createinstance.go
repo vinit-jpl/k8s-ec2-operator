@@ -22,7 +22,10 @@ func createEc2instance(ec2Instance *computev1.EC2Instance) (createdInstanceInfo 
 		"region", ec2Instance.Spec.Region)
 
 	//create the client for ec2 instance
-	ec2Client := awsClient(ec2Instance.Spec.Region)
+	ec2Client, err := awsClient(ec2Instance.Spec.Region)
+	if err != nil {
+		return nil, err
+	}
 
 	// create the input from the run instances
 	runInput := &ec2.RunInstancesInput{
@@ -32,6 +35,12 @@ func createEc2instance(ec2Instance *computev1.EC2Instance) (createdInstanceInfo 
 		SubnetId:     aws.String(ec2Instance.Spec.Subnet),
 		MinCount:     aws.Int32(1),
 		MaxCount:     aws.Int32(1),
+		TagSpecifications: []ec2types.TagSpecification{
+			{
+				ResourceType: ec2types.ResourceTypeInstance,
+				Tags:         ec2InstanceTags(ec2Instance),
+			},
+		},
 	}
 
 	l.Info("=== CALLING AWS RUNINSTANCES API ===")
@@ -146,4 +155,20 @@ func derefString(str *string) string {
 	}
 
 	return "<nil>"
+}
+
+// ec2InstanceTags builds EC2 tags for RunInstances. The AWS console "Name" column uses the Name tag.
+func ec2InstanceTags(ec2Instance *computev1.EC2Instance) []ec2types.Tag {
+	tagMap := map[string]string{"Name": ec2Instance.Name}
+	for k, v := range ec2Instance.Spec.Tags {
+		tagMap[k] = v
+	}
+	tags := make([]ec2types.Tag, 0, len(tagMap))
+	for k, v := range tagMap {
+		tags = append(tags, ec2types.Tag{
+			Key:   aws.String(k),
+			Value: aws.String(v),
+		})
+	}
+	return tags
 }

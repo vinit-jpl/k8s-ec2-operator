@@ -1,27 +1,19 @@
 apiVersion: compute.cloud.com/v1
 kind: EC2Instance
 metadata:
-  name: my-ec2-instance
+  name: my-ec2-freetier
   namespace: default
-
+  labels:
+    app.kubernetes.io/name: k8s-ec2-operator
 spec:
-  amiID: ami-0abcdef1234567890
-  sshKey: my-ec2-key
-  instanceType: t2.micro
-  subnet: subnet-0123456789abcdef0
-
+  
+  region: ap-southeast-2
+  instanceType: t3.micro
+  amiID: ami-051e7e5ff9c53105f
+  # EC2 key pair name (must already exist in the same region):
+  #   aws ec2 create-key-pair --region us-east-1 --key-name dev-operator --query KeyMaterial --output text > dev-operator.pem
+  keyPair: mykey
+  subnet: subnet-0580fef216f8eb56b
   tags:
-    Environment: Development
-    Owner: Vinit
-
-  storage:
-    size: 20
-    type: gp3
-
-  additionalStorage:
-    - size: 50
-      type: gp3
-    - size: 100
-      type: gp2
-
-  instanceName: my-test-ec2
+    environment: dev
+    managed-by: k8s-ec2-operator

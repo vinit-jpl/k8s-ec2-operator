@@ -73,6 +73,11 @@ type EC2InstanceStatus struct {
 
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
+// +kubebuilder:printcolumn:name="InstanceType",type=string,JSONPath=`.spec.instanceType`
+// +kubebuilder:printcolumn:name="State",type=string,JSONPath=`.status.state`
+// +kubebuilder:printcolumn:name="InstanceID",type=string,JSONPath=`.status.instanceId`
+// +kubebuilder:printcolumn:name="PublicIP",type=string,JSONPath=`.status.publicIP`
+// +kubebuilder:printcolumn:name="Age",type=date,JSONPath=`.metadata.creationTimestamp`
 
 // EC2Instance is the Schema for the ec2instances API
 type EC2Instance struct {

@@ -18,6 +18,7 @@ package controller
 
 import (
 	"context"
+	stderrors "errors"
 	"time"
 
 	"k8s.io/apimachinery/pkg/api/errors"
@@ -29,6 +30,8 @@ import (
 
 	computev1 "github.com/vinit-jpl/k8s-ec2-operator/api/v1"
 )
+
+const ec2InstanceFinalizer = "ec2instance.compute.cloude.com"
 
 // EC2InstanceReconciler reconciles a EC2Instance object
 type EC2InstanceReconciler struct {
@@ -70,23 +73,8 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		return ctrl.Result{}, err
 	}
 
-	// check if the deletion timestamp is not zero
 	if !ec2Instance.DeletionTimestamp.IsZero() {
-		l.Info("Has deletionTimestamp", "Instance is being deleted")
-		_, err := deleteEc2Instance(ctx, ec2Instance)
-		if err != nil {
-			l.Error(err, "Failed to delete the EC2 Instance")
-			// kubernetes will retry with backoff
-			return ctrl.Result{Requeue: true}, err
-
-		}
-		// Remove the finalizer
-		controllerutil.RemoveFinalizer(ec2Instance, "ec2instance.compute.cloud.com")
-		if err := r.Update(ctx, ec2Instance); err != nil {
-			l.Error(err, "Failed to remove the finalizer")
-			// kubernetes will retry with backoff
-			return ctrl.Result{Requeue: true}, err
-		}
+		return r.reconcileDelete(ctx, ec2Instance)
 	}
 
 	// check if we already have an instance id in status
@@ -96,6 +84,9 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		// Instance already exists, verify it's still running
 		instanceExist, instanceState, err := checkEC2InstanceExists(ctx, ec2Instance.Status.InstanceID, ec2Instance)
 		if err != nil {
+			if IsAWSConfigurationError(err) {
+				return r.reportAWSConfigurationError(ctx, ec2Instance, err)
+			}
 			// insstance might be terminated, clear status and recreate
 			ec2Instance.Status.InstanceID = ""
 			ec2Instance.Status.State = ""
@@ -133,26 +124,22 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 		It acts as a pre-delete hook so controllers can cleanly tear down dependent or
 		external infrastructure before the record disappears from the cluster.
 	*/
-	l.Info("=== ABOUT TO ADD FINALIZER ===")
-	ec2Instance.Finalizers = append(ec2Instance.Finalizers, "ec2instance.compute.cloude.com")
-	if err := r.Update(ctx, ec2Instance); err != nil { //r.Update() will trigger the reconcile function again
-		l.Error(err, "Failed to add finalizer")
-		// kubernetes will retry with backoff
-		return ctrl.Result{
-			Requeue: true,
-		}, err
+	if !controllerutil.ContainsFinalizer(ec2Instance, ec2InstanceFinalizer) {
+		controllerutil.AddFinalizer(ec2Instance, ec2InstanceFinalizer)
+		if err := r.Update(ctx, ec2Instance); err != nil {
+			l.Error(err, "Failed to add finalizer")
+			return ctrl.Result{}, err
+		}
+		return ctrl.Result{}, nil
 	}
-
-	l.Info("=== FINALIZER ADDED - THIS UPDATE WILL TRIGGER A NEW RECONCILE LOOP, BUT CURRENT RECONCILE CONTINUES")
-	// create a new instance
-
-	l.Info("=== CONTINUING WITH EC2 INSTANCE CREATION IN CURRENT RECONCILE ===")
 
 	createdInstanceInfo, err := createEc2instance(ec2Instance)
 	if err != nil {
+		if IsAWSConfigurationError(err) {
+			return r.reportAWSConfigurationError(ctx, ec2Instance, err)
+		}
 		l.Error(err, "Failed to create EC2 instance")
-		// kubernetes will retry with backoff
-		return ctrl.Result{}, err
+		return ctrl.Result{RequeueAfter: time.Minute}, nil
 	}
 
 	l.Info("=== ABOUT TO UPDATE STATUS - This will trigger reconcile loop again ===",
@@ -183,6 +170,43 @@ func (r *EC2InstanceReconciler) Reconcile(ctx context.Context, req ctrl.Request)
 	l.Info("=== STATUS UPDATED - Reconcile loop will be triggered again ===")
 	// Kubernetes will not retry - done, wait for next event
 	return ctrl.Result{RequeueAfter: 1 * time.Second}, nil
+}
+
+func (r *EC2InstanceReconciler) reconcileDelete(ctx context.Context, ec2Instance *computev1.EC2Instance) (ctrl.Result, error) {
+	l := logf.FromContext(ctx)
+	l.Info("EC2Instance is being deleted")
+	if ec2Instance.Status.InstanceID != "" {
+		_, err := deleteEc2Instance(ctx, ec2Instance)
+		if err != nil {
+			if IsAWSConfigurationError(err) {
+				l.Info("Could not terminate EC2 instance in AWS; removing finalizer because external cleanup cannot run", "reason", err.Error())
+			} else {
+				l.Error(err, "Failed to delete EC2 instance in AWS")
+				return ctrl.Result{RequeueAfter: time.Minute}, nil
+			}
+		}
+	}
+	controllerutil.RemoveFinalizer(ec2Instance, ec2InstanceFinalizer)
+	if err := r.Update(ctx, ec2Instance); err != nil {
+		l.Error(err, "Failed to remove finalizer")
+		return ctrl.Result{}, err
+	}
+	return ctrl.Result{}, nil
+}
+
+func (r *EC2InstanceReconciler) reportAWSConfigurationError(ctx context.Context, ec2Instance *computev1.EC2Instance, err error) (ctrl.Result, error) {
+	if err == nil {
+		return ctrl.Result{}, nil
+	}
+	if !stderrors.Is(err, ErrAWSCredentialsMissing) && !stderrors.Is(err, ErrAWSRegionMissing) {
+		return ctrl.Result{}, err
+	}
+	logf.FromContext(ctx).Info("AWS configuration incomplete; will retry later", "reason", err.Error())
+	ec2Instance.Status.State = "ConfigurationError"
+	if statusErr := r.Status().Update(ctx, ec2Instance); statusErr != nil {
+		logf.FromContext(ctx).Error(statusErr, "Failed to update status")
+	}
+	return ctrl.Result{RequeueAfter: awsConfigurationRequeueAfter}, nil
 }
 
 // SetupWithManager sets up the controller with the Manager.
