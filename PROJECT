@@ -6,6 +6,8 @@ cliVersion: 4.16.0
 domain: cloud.com
 layout:
 - go.kubebuilder.io/v4
+plugins:
+  helm.kubebuilder.io/v1-alpha: {}
 projectName: my-controller
 repo: github.com/vinit-jpl/k8s-ec2-operator
 resources:
