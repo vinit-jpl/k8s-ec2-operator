@@ -1,8 +1,10 @@
 # k8s-ec2-operator
-// TODO(user): Add simple overview of use/purpose
+Kubernetes operator that manages **AWS EC2 instances** declaratively. You define an `EC2Instance` custom resource (region, AMI, instance type, subnet, tags, and related settings); the controller reconciles desired state with AWS by launching, updating status on, and terminating EC2 VMs. Deleting the CR removes the instance in AWS.
+The manager runs in-cluster and calls the EC2 API using credentials supplied as environment variables (for example from a Kubernetes Secret referenced by the Helm chart). Install via Kustomize (`make deploy`) or the chart under `dist/chart`.
+
 
 ## Description
-// TODO(user): An in-depth paragraph about your project and overview of use
+This project is built with [Kubebuilder](https://book.kubebuilder.io/) and [controller-runtime](https://github.com/kubernetes-sigs/controller-runtime). Each `EC2Instance` (`compute.cloud.com/v1`) drives one EC2 instance: reconciliation creates the VM when absent, writes instance ID, state, and networking fields to `.status`, and runs finalizer-based cleanup on delete. Use it to treat EC2 workloads like any other Kubernetes-managed resource—apply YAML, observe status with `kubectl get ec2instances`, and remove resources by deleting the CR.
 
 ## Getting Started
 
